@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+
+# set cwd to script directory
+cd "$(dirname "$0")"
+SCRIPT_DIR="$(pwd)"
+
+# Request sudo at the very start (except for status/end commands which may not need it)
+if [ "$1" != "status" ] && [ "$1" != "end" ]; then
+    # Request sudo password upfront
+    sudo -v
+fi
+
+# Check if first argument is "status"
+if [ "$1" = "status" ]; then
+    if [ -f "$SCRIPT_DIR/focus.log" ]; then
+        tail -n 1 "$SCRIPT_DIR/focus.log"
+    else
+        echo "No focus log found"
+    fi
+    exit 0
+fi
+
+# Check if first argument is "end"
+if [ "$1" = "end" ]; then
+    # Check if it's a hard mode session first
+    if [ -f "$SCRIPT_DIR/focus.hard" ]; then
+        echo "Error: Cannot end a hard mode session. You must wait for it to complete."
+        exit 1
+    fi
+
+    if [ -f "$SCRIPT_DIR/focus.pid" ]; then
+        PID=$(cat "$SCRIPT_DIR/focus.pid")
+        if ps -p "$PID" > /dev/null 2>&1; then
+            sudo kill "$PID"
+            rm -f "$SCRIPT_DIR/focus.pid"
+            echo "Focus session ended"
+        else
+            echo "No active focus session found"
+            rm -f "$SCRIPT_DIR/focus.pid"
+        fi
+    else
+        echo "No active focus session found"
+    fi
+    exit 0
+fi
+
+# Check if a session is already running
+if [ -f "$SCRIPT_DIR/focus.hard" ]; then
+    echo "Error: Another focus session is already active (hard mode)."
+    exit 1
+fi
+
+if [ -f "$SCRIPT_DIR/focus.pid" ]; then
+    PID=$(cat "$SCRIPT_DIR/focus.pid")
+    if ps -p "$PID" > /dev/null 2>&1; then
+        echo "Error: Another focus session is already active."
+        echo "You can run '$0 end' to end the current session."
+        exit 1
+    else
+        # PID file exists but process is dead, clean it up
+        rm -f "$SCRIPT_DIR/focus.pid"
+    fi
+fi
+
+# Check if hard mode
+HARD_MODE=false
+for arg in "$@"; do
+    if [ "$arg" = "--hard" ]; then
+        HARD_MODE=true
+        break
+    fi
+done
+
+# run script detached from terminal, logs go to script directory
+nohup sudo uv run focus.py "$@" >"$SCRIPT_DIR/focus.log" 2>&1 &
+FOCUS_PID=$!
+
+# Save PID only if not in hard mode
+if [ "$HARD_MODE" = false ]; then
+    echo "$FOCUS_PID" > "$SCRIPT_DIR/focus.pid"
+    rm -f "$SCRIPT_DIR/focus.hard"
+else
+    # Create hard mode marker file
+    touch "$SCRIPT_DIR/focus.hard"
+    rm -f "$SCRIPT_DIR/focus.pid"
+fi

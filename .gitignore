@@ -1,0 +1,8 @@
+.venv
+__pycache__
+
+focus.log
+focus.pid
+focus.hard
+
+config.yaml

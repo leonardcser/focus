@@ -1,0 +1,11 @@
+blocked_apps:
+    - Spotify
+    - Mail
+    - Signal
+
+blocked_urls:
+    - youtube.com
+    - instagram.com
+    - facebook.com
+    - reddit.com
+    - gmail.com
